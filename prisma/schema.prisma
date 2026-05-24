@@ -1,0 +1,323 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model automation_logs {
+  id            String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  automation_id String      @db.Uuid
+  trigger_data  Json?
+  status        String      @default("running")
+  error_message String?
+  steps_result  Json?
+  started_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  completed_at  DateTime?   @db.Timestamptz(6)
+  automations   automations @relation(fields: [automation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([automation_id], map: "idx_automation_logs_automation")
+}
+
+model automations {
+  id                String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id           String            @db.Uuid
+  name              String
+  description       String?
+  trigger_config    Json
+  steps_config      Json
+  enabled           Boolean?          @default(false)
+  last_triggered_at DateTime?         @db.Timestamptz(6)
+  executions_count  Int?              @default(0)
+  created_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime?         @default(now()) @db.Timestamptz(6)
+  automation_logs   automation_logs[]
+  users             users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model broadcast_recipients {
+  id            String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  broadcast_id  String     @db.Uuid
+  contact_id    String     @db.Uuid
+  status        String     @default("pending")
+  sent_at       DateTime?  @db.Timestamptz(6)
+  delivered_at  DateTime?  @db.Timestamptz(6)
+  read_at       DateTime?  @db.Timestamptz(6)
+  replied_at    DateTime?  @db.Timestamptz(6)
+  error_message String?
+  created_at    DateTime?  @default(now()) @db.Timestamptz(6)
+  wamid         String?
+  broadcasts    broadcasts @relation(fields: [broadcast_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  contacts      contacts   @relation(fields: [contact_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([broadcast_id], map: "idx_broadcast_recipients_broadcast")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model broadcasts {
+  id                   String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id              String                 @db.Uuid
+  name                 String
+  template_name        String
+  template_language    String                 @default("en_US")
+  template_variables   Json?
+  audience_filter      Json?
+  scheduled_at         DateTime?              @db.Timestamptz(6)
+  status               String                 @default("draft")
+  total_recipients     Int?                   @default(0)
+  sent_count           Int?                   @default(0)
+  delivered_count      Int?                   @default(0)
+  read_count           Int?                   @default(0)
+  replied_count        Int?                   @default(0)
+  failed_count         Int?                   @default(0)
+  created_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime?              @default(now()) @db.Timestamptz(6)
+  broadcast_recipients broadcast_recipients[]
+  users                users                  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model contact_custom_values {
+  id              String        @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contact_id      String        @db.Uuid
+  custom_field_id String        @db.Uuid
+  value           String?
+  created_at      DateTime?     @default(now()) @db.Timestamptz(6)
+  contacts        contacts      @relation(fields: [contact_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  custom_fields   custom_fields @relation(fields: [custom_field_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([contact_id, custom_field_id])
+}
+
+model contact_notes {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contact_id String    @db.Uuid
+  user_id    String    @db.Uuid
+  note_text  String
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  contacts   contacts  @relation(fields: [contact_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model contact_tags {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  contact_id String    @db.Uuid
+  tag_id     String    @db.Uuid
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  contacts   contacts  @relation(fields: [contact_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tags       tags      @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([contact_id, tag_id])
+  @@index([contact_id], map: "idx_contact_tags_contact")
+  @@index([tag_id], map: "idx_contact_tags_tag")
+}
+
+model contacts {
+  id                    String                  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id               String                  @db.Uuid
+  phone                 String
+  name                  String?
+  email                 String?
+  company               String?
+  avatar_url            String?
+  created_at            DateTime?               @default(now()) @db.Timestamptz(6)
+  updated_at            DateTime?               @default(now()) @db.Timestamptz(6)
+  broadcast_recipients  broadcast_recipients[]
+  contact_custom_values contact_custom_values[]
+  contact_notes         contact_notes[]
+  contact_tags          contact_tags[]
+  users                 users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  conversations         conversations[]
+  deals                 deals[]
+
+  @@index([phone], map: "idx_contacts_phone")
+  @@index([user_id], map: "idx_contacts_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model conversations {
+  id                String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id           String     @db.Uuid
+  contact_id        String     @db.Uuid
+  status            String     @default("open")
+  assigned_agent_id String?    @db.Uuid
+  last_message_text String?
+  last_message_at   DateTime?  @db.Timestamptz(6)
+  unread_count      Int?       @default(0)
+  created_at        DateTime?  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime?  @default(now()) @db.Timestamptz(6)
+  contacts          contacts   @relation(fields: [contact_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users             users      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  deals             deals[]
+  messages          messages[]
+
+  @@index([contact_id], map: "idx_conversations_contact_id")
+  @@index([user_id], map: "idx_conversations_user_id")
+}
+
+model custom_fields {
+  id                    String                  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id               String                  @db.Uuid
+  field_name            String
+  field_type            String                  @default("text")
+  field_options         Json?
+  created_at            DateTime?               @default(now()) @db.Timestamptz(6)
+  contact_custom_values contact_custom_values[]
+  users                 users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model deals {
+  id                  String          @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id             String          @db.Uuid
+  pipeline_id         String          @db.Uuid
+  stage_id            String          @db.Uuid
+  contact_id          String          @db.Uuid
+  conversation_id     String?         @db.Uuid
+  title               String
+  value               Decimal         @default(0) @db.Decimal(12, 2)
+  currency            String?         @default("USD")
+  notes               String?
+  expected_close_date DateTime?       @db.Date
+  status              String?         @default("active")
+  created_at          DateTime?       @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime?       @default(now()) @db.Timestamptz(6)
+  contacts            contacts        @relation(fields: [contact_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  conversations       conversations?  @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  pipelines           pipelines       @relation(fields: [pipeline_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  pipeline_stages     pipeline_stages @relation(fields: [stage_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users               users           @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([pipeline_id], map: "idx_deals_pipeline")
+  @@index([stage_id], map: "idx_deals_stage")
+}
+
+model message_reactions {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  message_id String    @db.Uuid
+  emoji      String
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  messages   messages  @relation(fields: [message_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([message_id], map: "idx_message_reactions_message")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model message_templates {
+  id             String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id        String    @db.Uuid
+  name           String
+  category       String    @default("Marketing")
+  language       String?   @default("en_US")
+  header_type    String?
+  header_content String?
+  body_text      String
+  footer_text    String?
+  buttons        Json?
+  status         String?   @default("Draft")
+  created_at     DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime? @default(now()) @db.Timestamptz(6)
+  users          users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model messages {
+  id                String              @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  conversation_id   String              @db.Uuid
+  sender_type       String
+  sender_id         String?             @db.Uuid
+  content_type      String              @default("text")
+  content_text      String?
+  media_url         String?
+  template_name     String?
+  message_id        String?
+  status            String              @default("sent")
+  created_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  message_reactions message_reactions[]
+  conversations     conversations       @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([conversation_id], map: "idx_messages_conversation")
+  @@index([message_id], map: "idx_messages_message_id")
+}
+
+model pipeline_stages {
+  id          String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  pipeline_id String    @db.Uuid
+  name        String
+  position    Int       @default(0)
+  color       String    @default("#3b82f6")
+  created_at  DateTime? @default(now()) @db.Timestamptz(6)
+  deals       deals[]
+  pipelines   pipelines @relation(fields: [pipeline_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([pipeline_id], map: "idx_pipeline_stages_pipeline")
+}
+
+model pipelines {
+  id              String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id         String            @db.Uuid
+  name            String
+  created_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  deals           deals[]
+  pipeline_stages pipeline_stages[]
+  users           users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model profiles {
+  id         String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id    String    @unique @db.Uuid
+  full_name  String
+  email      String
+  avatar_url String?
+  role       String?   @default("user")
+  created_at DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at DateTime? @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model tags {
+  id           String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id      String         @db.Uuid
+  name         String
+  color        String         @default("#3b82f6")
+  created_at   DateTime?      @default(now()) @db.Timestamptz(6)
+  contact_tags contact_tags[]
+  users        users          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model users {
+  id                String              @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  email             String              @unique
+  password_hash     String
+  created_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime?           @default(now()) @db.Timestamptz(6)
+  automations       automations[]
+  broadcasts        broadcasts[]
+  contact_notes     contact_notes[]
+  contacts          contacts[]
+  conversations     conversations[]
+  custom_fields     custom_fields[]
+  deals             deals[]
+  message_templates message_templates[]
+  pipelines         pipelines[]
+  profiles          profiles?
+  tags              tags[]
+  whatsapp_config   whatsapp_config?
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model whatsapp_config {
+  id              String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  user_id         String    @unique @db.Uuid
+  phone_number_id String
+  waba_id         String?
+  access_token    String
+  verify_token    String?
+  status          String    @default("disconnected")
+  connected_at    DateTime? @db.Timestamptz(6)
+  created_at      DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime? @default(now()) @db.Timestamptz(6)
+  users           users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
